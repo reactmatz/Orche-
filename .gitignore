@@ -1,0 +1,14 @@
+# .NET
+bin/
+obj/
+*.user
+# data
+*.db
+*.db-shm
+*.db-wal
+# node
+node_modules/
+dist/
+# env
+.env
+*.local
