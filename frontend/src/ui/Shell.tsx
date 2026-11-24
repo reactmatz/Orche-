@@ -32,14 +32,16 @@ export function Shell() {
             </NavLink>
           ))}
         </nav>
-        <div className="nav" style={{ marginTop: "auto" }}>
-          <NavLink to="/settings" className={({ isActive }) => (isActive ? "on" : "")}><IconSettings /> Settings</NavLink>
-        </div>
-        <div className="side-foot">
-          <span className="avatar">M</span>
-          <div style={{ lineHeight: 1.2 }}>
-            <div style={{ fontSize: 12.5, fontWeight: 600 }}>reactmatz</div>
-            <div style={{ fontSize: 11, color: "var(--faint)" }}>Operator</div>
+        <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 3 }}>
+          <nav className="nav">
+            <NavLink to="/settings" className={({ isActive }) => (isActive ? "on" : "")}><IconSettings /> Settings</NavLink>
+          </nav>
+          <div className="side-foot">
+            <span className="avatar">M</span>
+            <div style={{ lineHeight: 1.2 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 600 }}>reactmatz</div>
+              <div style={{ fontSize: 11, color: "var(--faint)" }}>Operator</div>
+            </div>
           </div>
         </div>
       </aside>

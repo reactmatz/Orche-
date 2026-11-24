@@ -47,7 +47,7 @@ button { font-family: inherit; }
 .nav a { display: flex; align-items: center; gap: 11px; padding: 9px 11px; border-radius: 9px; color: var(--muted); font-size: 13.5px; font-weight: 600; }
 .nav a:hover { background: rgba(217,223,228,.05); }
 .nav a.on { background: rgba(47,212,189,.13); color: var(--brand); }
-.side-foot { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 10px 8px; border-top: 1px solid var(--line); }
+.side-foot { display: flex; align-items: center; gap: 10px; padding: 12px 8px 4px; margin-top: 4px; border-top: 1px solid var(--line); }
 .avatar { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg,#2fd4bd,#1b8f99); display: flex; align-items: center; justify-content: center; color: var(--brand-ink); font-weight: 800; font-size: 13px; }
 
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
