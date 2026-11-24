@@ -1,0 +1,106 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { TopBar } from "../ui/Shell";
+import { IconPlay } from "../ui/icons";
+import { api } from "../lib/api";
+
+interface Mod { id: string; name: string; desc: string; on: boolean; ready: boolean; }
+const MODULES: Mod[] = [
+  { id: "subfinder", name: "subfinder", desc: "Passive subdomain discovery", on: true, ready: true },
+  { id: "httpx", name: "httpx", desc: "Probe live hosts, titles, tech", on: true, ready: false },
+  { id: "naabu", name: "naabu", desc: "Fast port scan on live hosts", on: true, ready: false },
+  { id: "nuclei", name: "nuclei", desc: "Template-based vulnerability scan", on: true, ready: false },
+  { id: "katana", name: "katana", desc: "Crawl and map endpoints", on: false, ready: false },
+];
+
+export function NewScan() {
+  const nav = useNavigate();
+  const [target, setTarget] = useState("");
+  const [mods, setMods] = useState(MODULES);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const enabled = mods.filter((m) => m.on).length;
+  const toggle = (id: string) => setMods((p) => p.map((m) => (m.id === id ? { ...m, on: !m.on } : m)));
+
+  async function launch() {
+    const t = target.trim();
+    if (!t || busy) return;
+    setBusy(true); setError(null);
+    try {
+      // subfinder is the wired module today; the rest will chain once ported.
+      const { id } = await api.startScan(t, "subfinder");
+      nav(`/scan/${id}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <TopBar title="New scan" sub="Configure a recon pipeline and launch it" />
+      <div className="body" style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: 20, alignItems: "start" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+          <div className="card" style={{ padding: 22 }}>
+            <div className="muted" style={{ fontSize: 12, fontWeight: 700, letterSpacing: .3, marginBottom: 10 }}>TARGET</div>
+            <input className="input mono" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="example.com" autoFocus spellCheck={false} onKeyDown={(e) => e.key === "Enter" && launch()} />
+            <div className="faint" style={{ fontSize: 12, marginTop: 11 }}>Authorized scope only — scan assets you own or are permitted to test.</div>
+          </div>
+
+          <div className="card" style={{ padding: 22 }}>
+            <div className="row" style={{ justifyContent: "space-between", marginBottom: 16 }}>
+              <div className="muted" style={{ fontSize: 12, fontWeight: 700, letterSpacing: .3 }}>PIPELINE</div>
+              <span className="faint" style={{ fontSize: 11.5 }}>runs top to bottom</span>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {mods.map((m, i) => (
+                <div key={m.id} className="row" style={{ gap: 13, padding: "13px 15px", background: "var(--bg)", border: `1px solid ${m.on ? "rgba(47,212,189,.2)" : "var(--line)"}`, borderRadius: 11, opacity: m.on ? 1 : .6 }}>
+                  <span className="mono" style={{ width: 34, height: 34, borderRadius: 9, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700, background: m.on ? "rgba(47,212,189,.14)" : "rgba(217,223,228,.07)", color: m.on ? "var(--brand)" : "var(--faint)" }}>{String(i + 1).padStart(2, "0")}</span>
+                  <div className="grow">
+                    <div className="row" style={{ gap: 8 }}><span style={{ fontSize: 13.5, fontWeight: 600 }}>{m.name}</span>{!m.ready && <span className="faint" style={{ fontSize: 10.5, border: "1px solid var(--line-2)", borderRadius: 5, padding: "1px 6px" }}>soon</span>}</div>
+                    <div className="faint" style={{ fontSize: 12 }}>{m.desc}</div>
+                  </div>
+                  <button className={`toggle ${m.on ? "on" : ""}`} role="switch" aria-checked={m.on} aria-label={`Toggle ${m.name}`} onClick={() => toggle(m.id)}><span /></button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 18, position: "sticky", top: 0 }}>
+          <div className="card" style={{ padding: 22 }}>
+            <div className="muted" style={{ fontSize: 12, fontWeight: 700, letterSpacing: .3, marginBottom: 16 }}>OPTIONS</div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 15 }}>
+              <Opt label="Enrich (EPSS, KEV, OSV)" />
+              <Opt label="Notify on critical" />
+            </div>
+          </div>
+          <div className="card" style={{ padding: 22 }}>
+            <div className="muted" style={{ fontSize: 12, fontWeight: 700, letterSpacing: .3, marginBottom: 14 }}>SUMMARY</div>
+            <Line k="Modules" v={`${enabled} enabled`} />
+            <Line k="Wired now" v="subfinder" />
+            <Line k="Output" v="assets + findings" last />
+            {error && <div className="toast err" style={{ marginBottom: 12 }}>{error}</div>}
+            <button className="btn primary" style={{ width: "100%", height: 46, fontSize: 14 }} disabled={!target.trim() || busy} onClick={launch}>
+              <IconPlay /> {busy ? "Launching…" : "Launch scan"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Opt({ label }: { label: string }) {
+  const [on, setOn] = useState(true);
+  return (
+    <div className="row" style={{ justifyContent: "space-between" }}>
+      <span style={{ fontSize: 13 }}>{label}</span>
+      <button className={`toggle ${on ? "on" : ""}`} role="switch" aria-checked={on} aria-label={label} onClick={() => setOn(!on)}><span /></button>
+    </div>
+  );
+}
+function Line({ k, v, last }: { k: string; v: string; last?: boolean }) {
+  return <div className="row" style={{ justifyContent: "space-between", fontSize: 13, padding: "6px 0", borderBottom: last ? "1px solid var(--line)" : "none", marginBottom: last ? 14 : 0 }}><span className="muted">{k}</span><span style={{ fontWeight: 600 }}>{v}</span></div>;
+}

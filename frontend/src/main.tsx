@@ -1,10 +1,38 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App";
-import "./styles.css";
+import { createHashRouter, RouterProvider, Navigate } from "react-router-dom";
+import { Shell } from "./ui/Shell";
+import { Dashboard } from "./pages/Dashboard";
+import { NewScan } from "./pages/NewScan";
+import { ScanLive } from "./pages/ScanLive";
+import { Assets } from "./pages/Assets";
+import { Findings } from "./pages/Findings";
+import { Graph } from "./pages/Graph";
+import { Reports } from "./pages/Reports";
+import { Settings } from "./pages/Settings";
+import "./app.css";
+
+// Hash routing so deep links work the same in the browser and the packaged desktop webview.
+const router = createHashRouter([
+  {
+    path: "/",
+    element: <Shell />,
+    children: [
+      { index: true, element: <Dashboard /> },
+      { path: "scan", element: <NewScan /> },
+      { path: "scan/:id", element: <ScanLive /> },
+      { path: "assets", element: <Assets /> },
+      { path: "findings", element: <Findings /> },
+      { path: "graph", element: <Graph /> },
+      { path: "reports", element: <Reports /> },
+      { path: "settings", element: <Settings /> },
+      { path: "*", element: <Navigate to="/" replace /> },
+    ],
+  },
+]);
 
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <App />
+    <RouterProvider router={router} />
   </React.StrictMode>,
 );

@@ -7,6 +7,11 @@ using Orche.Core.Modules;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Bind to loopback on a fixed port so the Tauri sidecar and the Vite dev proxy can find it.
+if (string.IsNullOrEmpty(builder.Configuration["urls"]) &&
+    string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")))
+    builder.WebHost.UseUrls("http://127.0.0.1:5174");
+
 var conn = builder.Configuration.GetConnectionString("Default") ?? "Data Source=orche.db";
 builder.Services.AddDbContext<OrcheDbContext>(o => o.UseSqlite(conn));
 
@@ -18,9 +23,16 @@ builder.Services.AddSingleton<ScanRunner>();
 
 builder.Services.AddSignalR();
 
-const string DevCors = "orche-dev";
+// Allow the browser dev server and the Tauri webview (http://tauri.localhost on Windows,
+// tauri://localhost elsewhere). SignalR needs AllowCredentials, so origins are matched explicitly.
+const string DevCors = "orche-app";
 builder.Services.AddCors(o => o.AddPolicy(DevCors, p => p
-    .WithOrigins("http://localhost:5173")
+    .SetIsOriginAllowed(origin =>
+    {
+        if (origin.StartsWith("tauri://")) return true;
+        return Uri.TryCreate(origin, UriKind.Absolute, out var u)
+            && u.Host is "localhost" or "127.0.0.1" or "tauri.localhost";
+    })
     .AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
 var app = builder.Build();

@@ -3,7 +3,10 @@
 Porting the worthwhile parts of XPFarm (Go) into this C# .NET + React codebase.
 What's reused is lifted idea-for-idea; what's dropped didn't earn its complexity here.
 
-## Done — vertical slice
+## Done — desktop app + vertical slice
+- [x] Tauri 2 desktop shell with the ASP.NET Core API bundled as a sidecar (starts/stops with the app).
+- [x] Full UI in React: Dashboard, New scan, Scan (live), Assets, Findings, Attack graph, Report — Minehub-inspired theme.
+
 - [x] Canonical `Finding` model, `Severity`, `Fingerprint` (dedupe), `TargetParser` — ported from `internal/normalization/model` + `dedupe`.
 - [x] `IScanModule` + `ProcessRunner` + `SubfinderModule` — ported from `internal/modules`.
 - [x] `NormalizationPipeline` (adapt → enrich → fingerprint → dedupe → group) with a nuclei adapter stub.

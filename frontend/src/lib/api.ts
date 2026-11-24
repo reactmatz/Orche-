@@ -1,4 +1,7 @@
-// Thin client for the Orche API. Paths are proxied to the backend by Vite in dev.
+// In dev, Vite proxies /api and /hubs to the backend. In the packaged desktop app
+// the webview has no proxy, so it calls the sidecar API directly on loopback.
+export const API_BASE = import.meta.env.DEV ? "" : "http://127.0.0.1:5174";
+
 export interface ModuleInfo { name: string; description: string; installed: boolean; }
 export interface ScanSummary { id: string; target: string; module: string; status: string; createdAt: string; finishedAt: string | null; count: number; }
 export interface ScanAsset { value: string; type: string; discoveredAt: string; }
@@ -10,11 +13,11 @@ async function json<T>(res: Response): Promise<T> {
 }
 
 export const api = {
-  modules: () => fetch("/api/modules").then(json<ModuleInfo[]>),
-  scans: () => fetch("/api/scans").then(json<ScanSummary[]>),
-  scan: (id: string) => fetch(`/api/scans/${id}`).then(json<ScanDetail>),
+  modules: () => fetch(`${API_BASE}/api/modules`).then(json<ModuleInfo[]>),
+  scans: () => fetch(`${API_BASE}/api/scans`).then(json<ScanSummary[]>),
+  scan: (id: string) => fetch(`${API_BASE}/api/scans/${id}`).then(json<ScanDetail>),
   startScan: (target: string, module = "subfinder") =>
-    fetch("/api/scans", {
+    fetch(`${API_BASE}/api/scans`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ target, module }),
