@@ -6,7 +6,7 @@ import { useLiveScan } from "../lib/useLiveScan";
 export function ScanLive() {
   const { id } = useParams();
   const { phase, detail, assets, error } = useLiveScan(id);
-  const target = detail?.target ?? "scan";
+  const target = detail?.input ?? "scan";
   const running = phase === "running" || phase === "loading";
 
   const statusChip = {

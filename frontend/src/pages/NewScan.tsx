@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { TopBar } from "../ui/Shell";
+import { EmptyTarget } from "../ui/EmptyTarget";
 import { IconPlay } from "../ui/icons";
 import { api } from "../lib/api";
+import { useTargets } from "../lib/targets";
 
 interface Mod { id: string; name: string; desc: string; on: boolean; ready: boolean; }
 const MODULES: Mod[] = [
@@ -14,22 +16,25 @@ const MODULES: Mod[] = [
 ];
 
 export function NewScan() {
+  const { active } = useTargets();
   const nav = useNavigate();
-  const [target, setTarget] = useState("");
+  const firstRoot = active?.scope.split(/[\n,]/).map((s) => s.trim().replace(/^\*\./, "")).filter(Boolean)[0] ?? "";
+  const [target, setTarget] = useState(firstRoot);
   const [mods, setMods] = useState(MODULES);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  if (!active) return <EmptyTarget title="New scan" />;
 
   const enabled = mods.filter((m) => m.on).length;
   const toggle = (id: string) => setMods((p) => p.map((m) => (m.id === id ? { ...m, on: !m.on } : m)));
 
   async function launch() {
     const t = target.trim();
-    if (!t || busy) return;
+    if (!t || busy || !active) return;
     setBusy(true); setError(null);
     try {
-      // subfinder is the wired module today; the rest will chain once ported.
-      const { id } = await api.startScan(t, "subfinder");
+      const { id } = await api.startScan(active.id, t, "subfinder");
       nav(`/scan/${id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -39,13 +44,15 @@ export function NewScan() {
 
   return (
     <>
-      <TopBar title="New scan" sub="Configure a recon pipeline and launch it" />
+      <TopBar title="New scan" sub={`${active.name} · configure a recon pipeline and launch it`} />
       <div className="body" style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: 20, alignItems: "start" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
           <div className="card" style={{ padding: 22 }}>
-            <div className="muted" style={{ fontSize: 12, fontWeight: 700, letterSpacing: .3, marginBottom: 10 }}>TARGET</div>
+            <div className="muted" style={{ fontSize: 12, fontWeight: 700, letterSpacing: .3, marginBottom: 10 }}>TARGET HOST</div>
             <input className="input mono" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="example.com" autoFocus spellCheck={false} onKeyDown={(e) => e.key === "Enter" && launch()} />
-            <div className="faint" style={{ fontSize: 12, marginTop: 11 }}>Authorized scope only — scan assets you own or are permitted to test.</div>
+            <div className="faint" style={{ fontSize: 12, marginTop: 11 }}>
+              {active.scope.trim() ? <>Must be within scope: <span className="mono">{active.scope.split("\n").filter(Boolean).join(", ")}</span></> : "No scope set on this target — anything is allowed."}
+            </div>
           </div>
 
           <div className="card" style={{ padding: 22 }}>

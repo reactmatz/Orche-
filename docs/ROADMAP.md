@@ -4,6 +4,7 @@ Porting the worthwhile parts of XPFarm (Go) into this C# .NET + React codebase.
 What's reused is lifted idea-for-idea; what's dropped didn't earn its complexity here.
 
 ## Done — desktop app + vertical slice
+- [x] **Targets (workspaces):** every scan/asset belongs to a Target with its own scope; scope guard blocks out-of-scope scans; target switcher + management UI.
 - [x] Tauri 2 desktop shell with the ASP.NET Core API bundled as a sidecar (starts/stops with the app).
 - [x] Full UI in React: Dashboard, New scan, Scan (live), Assets, Findings, Attack graph, Report — Minehub-inspired theme.
 

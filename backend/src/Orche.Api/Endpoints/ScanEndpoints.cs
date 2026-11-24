@@ -1,42 +1,105 @@
 using Microsoft.EntityFrameworkCore;
 using Orche.Api.Data;
 using Orche.Api.Scanning;
+using Orche.Core.Findings;
 using Orche.Core.Modules;
 
 namespace Orche.Api.Endpoints;
 
 public static class ScanEndpoints
 {
-    public sealed record CreateScanRequest(string Target, string? Module);
+    public sealed record CreateTargetRequest(string Name, string? Scope, string? Note);
+    public sealed record UpdateTargetRequest(string? Name, string? Scope, string? Note);
+    public sealed record CreateScanRequest(Guid TargetId, string Input, string? Module);
 
     public static void MapOrcheEndpoints(this WebApplication app)
     {
         var api = app.MapGroup("/api");
 
-        // List the tools this instance can run.
+        // ---- tools ----
         api.MapGet("/modules", (ModuleRegistry modules) =>
             Results.Ok(modules.All.Select(m => new { m.Name, m.Description, installed = m.CheckInstalled() })));
 
-        // Start a scan. Returns immediately; progress streams over the /hubs/scan SignalR hub.
+        // ---- targets (workspaces) ----
+        api.MapGet("/targets", async (OrcheDbContext db) =>
+            Results.Ok(await db.Targets.OrderByDescending(t => t.CreatedAt)
+                .Select(t => new
+                {
+                    t.Id, t.Name, t.Scope, t.Note, t.CreatedAt,
+                    scans = t.Scans.Count,
+                    assets = t.Assets.Count,
+                }).ToListAsync()));
+
+        api.MapPost("/targets", async (CreateTargetRequest req, OrcheDbContext db) =>
+        {
+            if (string.IsNullOrWhiteSpace(req.Name))
+                return Results.BadRequest(new { error = "name is required" });
+            var target = new Target { Name = req.Name.Trim(), Scope = (req.Scope ?? "").Trim(), Note = (req.Note ?? "").Trim() };
+            db.Targets.Add(target);
+            await db.SaveChangesAsync();
+            return Results.Created($"/api/targets/{target.Id}", new { target.Id });
+        });
+
+        api.MapGet("/targets/{id:guid}", async (Guid id, OrcheDbContext db) =>
+        {
+            var t = await db.Targets.FindAsync(id);
+            return t is null ? Results.NotFound() : Results.Ok(new { t.Id, t.Name, t.Scope, t.Note, t.CreatedAt, roots = Scope.Parse(t.Scope) });
+        });
+
+        api.MapPut("/targets/{id:guid}", async (Guid id, UpdateTargetRequest req, OrcheDbContext db) =>
+        {
+            var t = await db.Targets.FindAsync(id);
+            if (t is null) return Results.NotFound();
+            if (req.Name is not null) t.Name = req.Name.Trim();
+            if (req.Scope is not null) t.Scope = req.Scope.Trim();
+            if (req.Note is not null) t.Note = req.Note.Trim();
+            await db.SaveChangesAsync();
+            return Results.NoContent();
+        });
+
+        api.MapDelete("/targets/{id:guid}", async (Guid id, OrcheDbContext db) =>
+        {
+            var t = await db.Targets.FindAsync(id);
+            if (t is null) return Results.NotFound();
+            db.Targets.Remove(t);
+            await db.SaveChangesAsync();
+            return Results.NoContent();
+        });
+
+        // Scans and assets for one target.
+        api.MapGet("/targets/{id:guid}/scans", async (Guid id, OrcheDbContext db) =>
+            Results.Ok(await db.Scans.Where(s => s.TargetId == id).OrderByDescending(s => s.CreatedAt).Take(100)
+                .Select(s => new { s.Id, s.Input, s.Module, status = s.Status.ToString(), s.CreatedAt, s.FinishedAt, count = s.Assets.Count })
+                .ToListAsync()));
+
+        api.MapGet("/targets/{id:guid}/assets", async (Guid id, OrcheDbContext db) =>
+            Results.Ok(await db.Assets.Where(a => a.TargetId == id)
+                .GroupBy(a => a.Value)
+                .Select(g => new { value = g.Key, type = g.Min(a => a.Type), discoveredAt = g.Min(a => a.DiscoveredAt) })
+                .OrderBy(a => a.value).Take(2000).ToListAsync()));
+
+        // ---- scans ----
         api.MapPost("/scans", async (CreateScanRequest req, OrcheDbContext db, ScanRunner runner) =>
         {
-            if (string.IsNullOrWhiteSpace(req.Target))
-                return Results.BadRequest(new { error = "target is required" });
+            if (string.IsNullOrWhiteSpace(req.Input))
+                return Results.BadRequest(new { error = "input is required" });
+            var target = await db.Targets.FindAsync(req.TargetId);
+            if (target is null) return Results.BadRequest(new { error = "unknown target" });
+            if (!Scope.Contains(target.Scope, req.Input))
+                return Results.BadRequest(new { error = $"'{req.Input}' is outside this target's scope" });
 
-            var scan = new Scan { Target = req.Target.Trim(), Module = string.IsNullOrWhiteSpace(req.Module) ? "subfinder" : req.Module!.Trim() };
+            var scan = new Scan
+            {
+                TargetId = target.Id,
+                Input = req.Input.Trim(),
+                Module = string.IsNullOrWhiteSpace(req.Module) ? "subfinder" : req.Module!.Trim(),
+            };
             db.Scans.Add(scan);
             await db.SaveChangesAsync();
             runner.Enqueue(scan.Id);
             return Results.Created($"/api/scans/{scan.Id}", new { scan.Id });
         });
 
-        // Recent scans.
-        api.MapGet("/scans", async (OrcheDbContext db) =>
-            Results.Ok(await db.Scans.OrderByDescending(s => s.CreatedAt).Take(50)
-                .Select(s => new { s.Id, s.Target, s.Module, status = s.Status.ToString(), s.CreatedAt, s.FinishedAt, count = s.Assets.Count })
-                .ToListAsync()));
-
-        // One scan with its assets.
         api.MapGet("/scans/{id:guid}", async (Guid id, OrcheDbContext db) =>
         {
             var scan = await db.Scans.Include(s => s.Assets).FirstOrDefaultAsync(s => s.Id == id);
@@ -44,7 +107,7 @@ public static class ScanEndpoints
                 ? Results.NotFound()
                 : Results.Ok(new
                 {
-                    scan.Id, scan.Target, scan.Module, status = scan.Status.ToString(), scan.Error,
+                    scan.Id, scan.TargetId, input = scan.Input, scan.Module, status = scan.Status.ToString(), scan.Error,
                     scan.CreatedAt, scan.FinishedAt,
                     assets = scan.Assets.OrderBy(a => a.Value).Select(a => new { a.Value, a.Type, a.DiscoveredAt }),
                 });

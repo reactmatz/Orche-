@@ -42,10 +42,10 @@ public sealed class ScanRunner(
             return;
         }
 
-        var domain = TargetParser.AsDomain(scan.Target);
+        var domain = TargetParser.AsDomain(scan.Input);
         if (domain is null)
         {
-            await Fail(db, scan, group, $"'{scan.Target}' is not a domain subfinder can scan");
+            await Fail(db, scan, group, $"'{scan.Input}' is not a domain subfinder can scan");
             return;
         }
 
@@ -61,7 +61,7 @@ public sealed class ScanRunner(
                 var value = line.Trim();
                 if (value.Length == 0 || !seen.Add(value)) continue;
 
-                var asset = new Asset { ScanId = scan.Id, Type = "subdomain", Value = value };
+                var asset = new Asset { ScanId = scan.Id, TargetId = scan.TargetId, Type = "subdomain", Value = value };
                 db.Assets.Add(asset);
                 await db.SaveChangesAsync();
                 await hub.Clients.Group(group).SendAsync("asset", new { asset.Value, asset.Type, asset.DiscoveredAt });

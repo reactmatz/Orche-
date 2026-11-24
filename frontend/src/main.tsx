@@ -2,7 +2,9 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { createHashRouter, RouterProvider, Navigate } from "react-router-dom";
 import { Shell } from "./ui/Shell";
+import { TargetProvider } from "./lib/targets";
 import { Dashboard } from "./pages/Dashboard";
+import { Targets } from "./pages/Targets";
 import { NewScan } from "./pages/NewScan";
 import { ScanLive } from "./pages/ScanLive";
 import { Assets } from "./pages/Assets";
@@ -19,6 +21,7 @@ const router = createHashRouter([
     element: <Shell />,
     children: [
       { index: true, element: <Dashboard /> },
+      { path: "targets", element: <Targets /> },
       { path: "scan", element: <NewScan /> },
       { path: "scan/:id", element: <ScanLive /> },
       { path: "assets", element: <Assets /> },
@@ -33,6 +36,8 @@ const router = createHashRouter([
 
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <RouterProvider router={router} />
+    <TargetProvider>
+      <RouterProvider router={router} />
+    </TargetProvider>
   </React.StrictMode>,
 );

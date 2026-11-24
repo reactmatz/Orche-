@@ -82,11 +82,17 @@ Type a domain (e.g. `example.com`), press **Launch scan**, and the subdomains st
 
 ## API
 
+A **Target** is a workspace for one engagement — its own scans, assets and findings, with a
+scope (in-scope roots). Scans outside a target's scope are rejected.
+
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/modules` | Registered tools and whether each is installed |
-| `POST` | `/api/scans` | `{ target, module? }` → starts a scan, returns `{ id }` |
-| `GET` | `/api/scans` | Recent scans |
+| `GET` `POST` | `/api/targets` | List / create targets (`{ name, scope, note }`) |
+| `GET` `PUT` `DELETE` | `/api/targets/{id}` | Read / update / delete a target |
+| `GET` | `/api/targets/{id}/scans` | Scans in a target |
+| `GET` | `/api/targets/{id}/assets` | Assets in a target |
+| `POST` | `/api/scans` | `{ targetId, input, module? }` → starts a scan (scope-checked) |
 | `GET` | `/api/scans/{id}` | One scan with its discovered assets |
 | WS | `/hubs/scan` | SignalR: `stage`, `asset`, `done` events per scan |
 

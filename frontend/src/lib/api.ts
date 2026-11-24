@@ -1,25 +1,35 @@
-// In dev, Vite proxies /api and /hubs to the backend. In the packaged desktop app
-// the webview has no proxy, so it calls the sidecar API directly on loopback.
+// In dev, Vite proxies /api and /hubs to the backend. In the packaged desktop app the
+// webview has no proxy, so it calls the sidecar API directly on loopback.
 export const API_BASE = import.meta.env.DEV ? "" : "http://127.0.0.1:5174";
 
 export interface ModuleInfo { name: string; description: string; installed: boolean; }
-export interface ScanSummary { id: string; target: string; module: string; status: string; createdAt: string; finishedAt: string | null; count: number; }
+export interface TargetSummary { id: string; name: string; scope: string; note: string; createdAt: string; scans: number; assets: number; }
+export interface TargetDetail { id: string; name: string; scope: string; note: string; createdAt: string; roots: string[]; }
+export interface ScanSummary { id: string; input: string; module: string; status: string; createdAt: string; finishedAt: string | null; count: number; }
 export interface ScanAsset { value: string; type: string; discoveredAt: string; }
-export interface ScanDetail extends Omit<ScanSummary, "count"> { error: string | null; assets: ScanAsset[]; }
+export interface TargetAsset { value: string; type: string; discoveredAt: string; }
+export interface ScanDetail { id: string; targetId: string; input: string; module: string; status: string; error: string | null; createdAt: string; finishedAt: string | null; assets: ScanAsset[]; }
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({})))?.error ?? `${res.status} ${res.statusText}`);
   return res.json() as Promise<T>;
 }
+const empty = async (res: Response) => { if (!res.ok) throw new Error((await res.json().catch(() => ({})))?.error ?? `${res.status}`); };
+const post = (path: string, body: unknown) => fetch(`${API_BASE}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 export const api = {
   modules: () => fetch(`${API_BASE}/api/modules`).then(json<ModuleInfo[]>),
-  scans: () => fetch(`${API_BASE}/api/scans`).then(json<ScanSummary[]>),
+
+  targets: () => fetch(`${API_BASE}/api/targets`).then(json<TargetSummary[]>),
+  target: (id: string) => fetch(`${API_BASE}/api/targets/${id}`).then(json<TargetDetail>),
+  createTarget: (name: string, scope: string, note = "") => post("/api/targets", { name, scope, note }).then(json<{ id: string }>),
+  updateTarget: (id: string, patch: { name?: string; scope?: string; note?: string }) =>
+    fetch(`${API_BASE}/api/targets/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) }).then(empty),
+  deleteTarget: (id: string) => fetch(`${API_BASE}/api/targets/${id}`, { method: "DELETE" }).then(empty),
+  targetScans: (id: string) => fetch(`${API_BASE}/api/targets/${id}/scans`).then(json<ScanSummary[]>),
+  targetAssets: (id: string) => fetch(`${API_BASE}/api/targets/${id}/assets`).then(json<TargetAsset[]>),
+
   scan: (id: string) => fetch(`${API_BASE}/api/scans/${id}`).then(json<ScanDetail>),
-  startScan: (target: string, module = "subfinder") =>
-    fetch(`${API_BASE}/api/scans`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ target, module }),
-    }).then(json<{ id: string }>),
+  startScan: (targetId: string, input: string, module = "subfinder") =>
+    post("/api/scans", { targetId, input, module }).then(json<{ id: string }>),
 };
