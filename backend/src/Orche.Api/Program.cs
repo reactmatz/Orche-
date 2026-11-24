@@ -12,7 +12,12 @@ if (string.IsNullOrEmpty(builder.Configuration["urls"]) &&
     string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")))
     builder.WebHost.UseUrls("http://127.0.0.1:5174");
 
-var conn = builder.Configuration.GetConnectionString("Default") ?? "Data Source=orche.db";
+// Keep the SQLite file in a stable per-user location, independent of the process working
+// directory (which differs between `dotnet run` and the packaged Tauri sidecar).
+var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Orche");
+Directory.CreateDirectory(dataDir);
+var conn = builder.Configuration.GetConnectionString("Default")
+           ?? $"Data Source={Path.Combine(dataDir, "orche.db")}";
 builder.Services.AddDbContext<OrcheDbContext>(o => o.UseSqlite(conn));
 
 // Tool registry — register one module for the vertical slice; add more here as they are ported.
