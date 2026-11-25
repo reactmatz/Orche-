@@ -1,12 +1,20 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Orche.Api.Data;
+
+/// <summary>SQLite can't ORDER BY or compare DateTimeOffset, so store every one as UTC ticks (sortable).</summary>
+sealed class DateTimeOffsetToTicksConverter() : ValueConverter<DateTimeOffset, long>(
+    v => v.UtcTicks, v => new DateTimeOffset(v, TimeSpan.Zero));
 
 public sealed class OrcheDbContext(DbContextOptions<OrcheDbContext> options) : DbContext(options)
 {
     public DbSet<Target> Targets => Set<Target>();
     public DbSet<Scan> Scans => Set<Scan>();
     public DbSet<Asset> Assets => Set<Asset>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder b) =>
+        b.Properties<DateTimeOffset>().HaveConversion<DateTimeOffsetToTicksConverter>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
