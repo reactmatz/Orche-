@@ -52,8 +52,26 @@ builder.Services.AddCors(o => o.AddPolicy(DevCors, p => p
 
 var app = builder.Build();
 
+// Create the DB, and while the schema is still evolving, rebuild it automatically if an old
+// file is missing newer columns/tables (avoids "no such column" after an update). Pre-release
+// only — this drops data on a schema change; replace with EF migrations once the schema settles.
 using (var scope = app.Services.CreateScope())
-    scope.ServiceProvider.GetRequiredService<OrcheDbContext>().Database.EnsureCreated();
+{
+    var db = scope.ServiceProvider.GetRequiredService<OrcheDbContext>();
+    db.Database.EnsureCreated();
+    try
+    {
+        _ = db.Assets.Select(a => new { a.Live, a.Ports }).FirstOrDefault();
+        _ = db.Findings.Select(f => new { f.State, f.Starred }).FirstOrDefault();
+        _ = db.Scans.Select(s => s.Preset).FirstOrDefault();
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogWarning(ex, "schema out of date — rebuilding the local database");
+        db.Database.EnsureDeleted();
+        db.Database.EnsureCreated();
+    }
+}
 
 // Return the real error message as JSON so the UI can show it instead of a bare 500.
 app.Use(async (ctx, next) =>
