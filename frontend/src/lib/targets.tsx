@@ -7,6 +7,7 @@ interface Ctx {
   targets: TargetSummary[];
   active: TargetSummary | null;
   loading: boolean;
+  error: string | null;
   setActive: (id: string) => void;
   refresh: () => Promise<TargetSummary[]>;
 }
@@ -19,9 +20,16 @@ export function TargetProvider({ children }: { children: ReactNode }) {
     try { return localStorage.getItem(KEY); } catch { return null; }
   });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   async function refresh() {
-    const list = await api.targets().catch(() => [] as TargetSummary[]);
+    let list: TargetSummary[] = [];
+    try {
+      list = await api.targets();
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
     setTargets(list);
     setLoading(false);
     // Keep a valid active selection.
@@ -36,7 +44,7 @@ export function TargetProvider({ children }: { children: ReactNode }) {
 
   const active = targets.find((t) => t.id === activeId) ?? null;
   return (
-    <TargetContext.Provider value={{ targets, active, loading, setActive: setActiveId, refresh }}>
+    <TargetContext.Provider value={{ targets, active, loading, error, setActive: setActiveId, refresh }}>
       {children}
     </TargetContext.Provider>
   );

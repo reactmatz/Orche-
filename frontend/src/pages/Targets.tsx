@@ -6,7 +6,7 @@ import { api } from "../lib/api";
 import { useTargets } from "../lib/targets";
 
 export function Targets() {
-  const { targets, active, setActive, refresh } = useTargets();
+  const { targets, active, error: loadError, setActive, refresh } = useTargets();
   const nav = useNavigate();
   const [open, setOpen] = useState(targets.length === 0);
   const [name, setName] = useState("");
@@ -65,6 +65,7 @@ export function Targets() {
           </div>
         )}
 
+        {loadError && <div className="toast err">Couldn't load targets: {loadError} — is the backend running?</div>}
         <div className="card" style={{ overflow: "hidden" }}>
           {targets.length === 0 && !open && <div className="faint" style={{ padding: "22px 18px", fontSize: 13 }}>No targets yet — create one to start.</div>}
           {targets.map((t, i) => (

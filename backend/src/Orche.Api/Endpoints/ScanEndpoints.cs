@@ -22,13 +22,19 @@ public static class ScanEndpoints
 
         // ---- targets (workspaces) ----
         api.MapGet("/targets", async (OrcheDbContext db) =>
-            Results.Ok(await db.Targets.OrderByDescending(t => t.CreatedAt)
-                .Select(t => new
-                {
-                    t.Id, t.Name, t.Scope, t.Note, t.CreatedAt,
-                    scans = t.Scans.Count,
-                    assets = t.Assets.Count,
-                }).ToListAsync()));
+        {
+            var targets = await db.Targets.OrderByDescending(t => t.CreatedAt).ToListAsync();
+            var scanCounts = await db.Scans.GroupBy(s => s.TargetId)
+                .Select(g => new { g.Key, C = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.C);
+            var assetCounts = await db.Assets.GroupBy(a => a.TargetId)
+                .Select(g => new { g.Key, C = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.C);
+            return Results.Ok(targets.Select(t => new
+            {
+                t.Id, t.Name, t.Scope, t.Note, t.CreatedAt,
+                scans = scanCounts.GetValueOrDefault(t.Id),
+                assets = assetCounts.GetValueOrDefault(t.Id),
+            }));
+        });
 
         api.MapPost("/targets", async (CreateTargetRequest req, OrcheDbContext db) =>
         {
