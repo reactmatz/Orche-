@@ -6,6 +6,17 @@ import { IconPlay } from "../ui/icons";
 import { api } from "../lib/api";
 import { useTargets } from "../lib/targets";
 
+interface Preset { id: string; name: string; desc: string; }
+const PRESETS: Preset[] = [
+  { id: "full", name: "Full pipeline", desc: "All nuclei templates — broadest coverage" },
+  { id: "critical", name: "Critical & high", desc: "Only critical/high severity — triage fast" },
+  { id: "cve", name: "Known CVEs", desc: "Match known, catalogued vulnerabilities" },
+  { id: "takeover", name: "Subdomain takeover", desc: "Dangling records pointing to unclaimed hosts" },
+  { id: "exposure", name: "Exposures & secrets", desc: "Exposed configs, backups, files, tokens" },
+  { id: "misconfig", name: "Misconfigurations", desc: "Server and app misconfigurations" },
+  { id: "panels", name: "Login panels", desc: "Exposed admin/login panels" },
+];
+
 interface Mod { id: string; name: string; desc: string; on: boolean; ready: boolean; }
 const MODULES: Mod[] = [
   { id: "subfinder", name: "subfinder", desc: "Passive subdomain discovery", on: true, ready: true },
@@ -20,6 +31,7 @@ export function NewScan() {
   const nav = useNavigate();
   const firstRoot = active?.scope.split(/[\n,]/).map((s) => s.trim().replace(/^\*\./, "")).filter(Boolean)[0] ?? "";
   const [target, setTarget] = useState(firstRoot);
+  const [preset, setPreset] = useState("full");
   const [mods, setMods] = useState(MODULES);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +46,7 @@ export function NewScan() {
     if (!t || busy || !active) return;
     setBusy(true); setError(null);
     try {
-      const { id } = await api.startScan(active.id, t, "subfinder");
+      const { id } = await api.startScan(active.id, t, preset);
       nav(`/scan/${id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -53,6 +65,19 @@ export function NewScan() {
             <div className="faint" style={{ fontSize: 12, marginTop: 11 }}>
               {active.scope.trim() ? <>Must be within scope: <span className="mono">{active.scope.split("\n").filter(Boolean).join(", ")}</span></> : "No scope set on this target — anything is allowed."}
             </div>
+          </div>
+
+          <div className="card" style={{ padding: 22 }}>
+            <div className="muted" style={{ fontSize: 12, fontWeight: 700, letterSpacing: .3, marginBottom: 14 }}>PROFILE</div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              {PRESETS.map((p) => (
+                <button key={p.id} onClick={() => setPreset(p.id)} style={{ textAlign: "left", padding: "12px 14px", borderRadius: 11, cursor: "pointer", background: preset === p.id ? "rgba(47,212,189,.1)" : "var(--bg)", border: `1px solid ${preset === p.id ? "rgba(47,212,189,.4)" : "var(--line)"}`, color: "inherit" }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: preset === p.id ? "var(--brand)" : "var(--text)" }}>{p.name}</div>
+                  <div className="faint" style={{ fontSize: 11.5, marginTop: 2 }}>{p.desc}</div>
+                </button>
+              ))}
+            </div>
+            <div className="faint" style={{ fontSize: 11.5, marginTop: 10 }}>The profile tunes which nuclei templates run. Recon (subfinder → httpx → naabu) runs regardless.</div>
           </div>
 
           <div className="card" style={{ padding: 22 }}>
@@ -86,7 +111,7 @@ export function NewScan() {
           <div className="card" style={{ padding: 22 }}>
             <div className="muted" style={{ fontSize: 12, fontWeight: 700, letterSpacing: .3, marginBottom: 14 }}>SUMMARY</div>
             <Line k="Modules" v={`${enabled} enabled`} />
-            <Line k="Wired now" v="subfinder" />
+            <Line k="Profile" v={PRESETS.find((p) => p.id === preset)?.name ?? preset} />
             <Line k="Output" v="assets + findings" last />
             {error && <div className="toast err" style={{ marginBottom: 12 }}>{error}</div>}
             <button className="btn primary" style={{ width: "100%", height: 46, fontSize: 14 }} disabled={!target.trim() || busy} onClick={launch}>

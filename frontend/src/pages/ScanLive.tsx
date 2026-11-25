@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { TopBar } from "../ui/Shell";
 import { IconCheck, IconSpinner, IconStop } from "../ui/icons";
 import { useLiveScan, type StageState } from "../lib/useLiveScan";
+import { api } from "../lib/api";
 
 const TOOL_COLOR: Record<string, string> = {
   subfinder: "var(--brand)", httpx: "var(--low)", naabu: "var(--med)", nuclei: "var(--high)",
@@ -10,13 +12,20 @@ const TOOL_COLOR: Record<string, string> = {
 export function ScanLive() {
   const { id } = useParams();
   const { phase, detail, assets, findings, logs, stages, error, stageOrder } = useLiveScan(id);
+  const [stopping, setStopping] = useState(false);
   const target = detail?.input ?? "scan";
   const running = phase === "running" || phase === "loading";
 
   const chip = {
     loading: { t: "Loading", c: "var(--med)" }, running: { t: "Running", c: "var(--med)" },
-    done: { t: "Done", c: "var(--brand)" }, failed: { t: "Failed", c: "var(--crit)" },
+    done: { t: "Done", c: "var(--brand)" }, failed: { t: "Failed", c: "var(--crit)" }, stopped: { t: "Stopped", c: "var(--faint)" },
   }[phase];
+
+  async function stop() {
+    if (!id) return;
+    setStopping(true);
+    try { await api.stopScan(id); } catch { /* ignore */ }
+  }
 
   return (
     <>
@@ -25,7 +34,7 @@ export function ScanLive() {
           <span style={{ width: 7, height: 7, borderRadius: "50%", background: chip.c }} />{chip.t}
         </span>
         {!running && <Link to="/scan/new" className="btn ghost">New scan</Link>}
-        {running && <button className="btn danger"><IconStop /> Stop</button>}
+        {running && <button className="btn danger" disabled={stopping} onClick={stop}><IconStop /> {stopping ? "Stopping…" : "Stop"}</button>}
       </TopBar>
 
       <div className="body" style={{ display: "grid", gridTemplateColumns: "1fr 1.25fr", gap: 20, overflow: "hidden", height: "100%" }}>

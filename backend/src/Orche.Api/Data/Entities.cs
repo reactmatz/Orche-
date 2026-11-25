@@ -1,6 +1,6 @@
 namespace Orche.Api.Data;
 
-public enum ScanStatus { Queued, Running, Done, Failed }
+public enum ScanStatus { Queued, Running, Done, Failed, Stopped }
 
 /// <summary>
 /// A Target is a workspace for one engagement or bug-bounty program. Everything — scans,
@@ -27,6 +27,8 @@ public sealed class Scan
     /// <summary>The host or domain this scan was run against.</summary>
     public string Input { get; set; } = "";
     public string Module { get; set; } = "pipeline";
+    /// <summary>Vuln-hunting profile that shapes the nuclei stage (full, cve, takeover, exposure, misconfig, critical).</summary>
+    public string Preset { get; set; } = "full";
     public ScanStatus Status { get; set; } = ScanStatus.Queued;
     public string? Error { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -66,5 +68,9 @@ public sealed class Finding
     public string? Cwe { get; set; }
     public string? Cve { get; set; }
     public string? MatchedAt { get; set; }
+    /// <summary>Triage state: open, confirmed, reported, duplicate, false_positive.</summary>
+    public string State { get; set; } = "open";
+    public string Note { get; set; } = "";
+    public bool Starred { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

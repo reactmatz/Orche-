@@ -9,7 +9,8 @@ export interface TargetDetail { id: string; name: string; scope: string; note: s
 export interface ScanSummary { id: string; input: string; module: string; status: string; createdAt: string; finishedAt: string | null; count: number; }
 export interface ScanAsset { value: string; type: string; live?: boolean; status?: number | null; title?: string | null; tech?: string | null; url?: string | null; ports?: string | null; discoveredAt: string; }
 export type TargetAsset = ScanAsset;
-export interface Finding { id?: string; host: string; title: string; severity: string; templateId: string; cwe?: string | null; cve?: string | null; matchedAt?: string | null; createdAt?: string; }
+export interface Finding { id?: string; host: string; title: string; severity: string; templateId: string; cwe?: string | null; cve?: string | null; matchedAt?: string | null; state?: string; note?: string; starred?: boolean; createdAt?: string; }
+export type FindingPatch = { state?: string; note?: string; starred?: boolean };
 export interface ScanDetail { id: string; targetId: string; input: string; module: string; status: string; error: string | null; createdAt: string; finishedAt: string | null; assets: ScanAsset[]; findings: Finding[]; }
 
 async function json<T>(res: Response): Promise<T> {
@@ -37,6 +38,12 @@ export const api = {
   targetFindings: (id: string) => fetch(`${API_BASE}/api/targets/${id}/findings`).then(json<Finding[]>),
 
   scan: (id: string) => fetch(`${API_BASE}/api/scans/${id}`).then(json<ScanDetail>),
-  startScan: (targetId: string, input: string, module = "subfinder") =>
-    post("/api/scans", { targetId, input, module }).then(json<{ id: string }>),
+  startScan: (targetId: string, input: string, preset = "full") =>
+    post("/api/scans", { targetId, input, preset }).then(json<{ id: string }>),
+  stopScan: (id: string) => post(`/api/scans/${id}/stop`, {}).then(json<{ stopped: boolean }>),
+  deleteScan: (id: string) => fetch(`${API_BASE}/api/scans/${id}`, { method: "DELETE" }).then(empty),
+
+  updateFinding: (id: string, patch: FindingPatch) =>
+    fetch(`${API_BASE}/api/findings/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) }).then(empty),
+  deleteFinding: (id: string) => fetch(`${API_BASE}/api/findings/${id}`, { method: "DELETE" }).then(empty),
 };

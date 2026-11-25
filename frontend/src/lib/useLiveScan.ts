@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { HubConnectionBuilder, HubConnectionState, type HubConnection } from "@microsoft/signalr";
 import { api, API_BASE, type Finding, type ScanDetail } from "./api";
 
-export type Phase = "loading" | "running" | "done" | "failed";
+export type Phase = "loading" | "running" | "done" | "failed" | "stopped";
 export interface StageState { status: string; count?: number; note?: string; }
 export interface LogLine { tool: string; line: string; }
 
@@ -33,6 +33,7 @@ export function useLiveScan(id: string | undefined) {
     c.on("done", (m: { status: string; error?: string }) => {
       if (!alive) return;
       if (m.status === "failed") { setPhase("failed"); setError(m.error ?? "scan failed"); }
+      else if (m.status === "stopped") setPhase("stopped");
       else setPhase("done");
     });
 
@@ -51,14 +52,14 @@ export function useLiveScan(id: string | undefined) {
           ...d.assets.map((a) => ({ tool: "subfinder", line: a.value })),
           ...d.findings.map((f) => ({ tool: "nuclei", line: `[${f.severity}] ${f.title} — ${f.matchedAt ?? f.host}` })),
         ]);
-        if (d.status === "Done" || d.status === "Failed") {
+        if (d.status === "Done" || d.status === "Failed" || d.status === "Stopped") {
           setStages((s) => ({
             subfinder: s.subfinder ?? { status: "done", count: d.assets.length },
             nuclei: s.nuclei ?? { status: d.findings.length ? "done" : "skipped", count: d.findings.length },
             ...s,
           }));
         }
-        setPhase(d.status === "Done" ? "done" : d.status === "Failed" ? "failed" : "running");
+        setPhase(d.status === "Done" ? "done" : d.status === "Failed" ? "failed" : d.status === "Stopped" ? "stopped" : "running");
         if (d.status === "Failed") setError(d.error);
       } catch (e) {
         if (alive) { setPhase("failed"); setError(e instanceof Error ? e.message : String(e)); }

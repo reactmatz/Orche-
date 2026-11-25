@@ -16,9 +16,22 @@ namespace Orche.Api.Scanning;
 public sealed class ScanRunner(
     IServiceScopeFactory scopeFactory,
     IHubContext<ScanHub> hub,
+    ScanControl control,
     ILogger<ScanRunner> log)
 {
     public void Enqueue(Guid scanId) => _ = Task.Run(() => RunAsync(scanId));
+
+    // Vuln-hunting profiles → extra nuclei flags.
+    private static string[] PresetArgs(string preset) => preset switch
+    {
+        "cve" => new[] { "-tags", "cve" },
+        "takeover" => new[] { "-tags", "takeover" },
+        "exposure" => new[] { "-tags", "exposure,config,backup,files" },
+        "misconfig" => new[] { "-tags", "misconfiguration,misconfig" },
+        "critical" => new[] { "-severity", "critical,high" },
+        "panels" => new[] { "-tags", "panel,login,exposed-panels" },
+        _ => Array.Empty<string>(),
+    };
 
     private async Task RunAsync(Guid scanId)
     {
@@ -38,6 +51,7 @@ public sealed class ScanRunner(
         if (domain is null) { await Fail(db, hub, scan, group, $"'{scan.Input}' is not a scannable domain"); return; }
         if (!ToolPaths.Installed("subfinder")) { await Fail(db, hub, scan, group, "subfinder is not installed — add it in Settings"); return; }
 
+        var ct = control.Register(scanId);
         scan.Status = ScanStatus.Running;
         await db.SaveChangesAsync();
         await hub.Clients.Group(group).SendAsync("started", new { scan.Module });
@@ -48,7 +62,7 @@ public sealed class ScanRunner(
             // ---- 1. subfinder ----
             await Stage("subfinder", "running");
             var hosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { domain };
-            await foreach (var raw in ProcessRunner.StreamLinesAsync(ToolPaths.Resolve("subfinder"), new[] { "-d", domain, "-silent" }))
+            await foreach (var raw in ProcessRunner.StreamLinesAsync(ToolPaths.Resolve("subfinder"), new[] { "-d", domain, "-silent" }, ct))
             {
                 var host = raw.Trim().ToLowerInvariant();
                 if (host.Length == 0 || !hosts.Add(host)) continue;
@@ -71,7 +85,7 @@ public sealed class ScanRunner(
                 var listFile = WriteList(hosts);
                 try
                 {
-                    await foreach (var line in ProcessRunner.StreamLinesAsync(ToolPaths.Resolve("httpx"), new[] { "-l", listFile, "-silent", "-json", "-nc" }))
+                    await foreach (var line in ProcessRunner.StreamLinesAsync(ToolPaths.Resolve("httpx"), new[] { "-l", listFile, "-silent", "-json", "-nc" }, ct))
                     {
                         if (!TryJson(line, out var el)) continue;
                         var host = (Str(el, "input") ?? Str(el, "host") ?? "").Split("://")[^1].Split('/')[0].Split(':')[0].ToLowerInvariant();
@@ -103,7 +117,7 @@ public sealed class ScanRunner(
                 var ports = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
                 try
                 {
-                    await foreach (var line in ProcessRunner.StreamLinesAsync(ToolPaths.Resolve("naabu"), new[] { "-l", listFile, "-silent" }))
+                    await foreach (var line in ProcessRunner.StreamLinesAsync(ToolPaths.Resolve("naabu"), new[] { "-l", listFile, "-silent" }, ct))
                     {
                         var parts = line.Trim().Split(':');
                         if (parts.Length != 2) continue;
@@ -116,7 +130,7 @@ public sealed class ScanRunner(
                     await db.SaveChangesAsync();
                     await Stage("naabu", "done", new { count = ports.Values.Sum(l => l.Count) });
                 }
-                catch (Exception ex) { await Stage("naabu", "failed", new { note = ex.Message }); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { await Stage("naabu", "failed", new { note = ex.Message }); }
                 finally { Try(() => File.Delete(listFile)); }
             }
             else await Stage("naabu", "skipped");
@@ -127,9 +141,11 @@ public sealed class ScanRunner(
                 await Stage("nuclei", "running");
                 var targets = live.Select(h => urlByHost.GetValueOrDefault(h) ?? "https://" + h);
                 var listFile = WriteList(targets);
+                var nucleiArgs = new List<string> { "-l", listFile, "-silent", "-jsonl" };
+                nucleiArgs.AddRange(PresetArgs(scan.Preset));
                 try
                 {
-                    await foreach (var line in ProcessRunner.StreamLinesAsync(ToolPaths.Resolve("nuclei"), new[] { "-l", listFile, "-silent", "-jsonl" }))
+                    await foreach (var line in ProcessRunner.StreamLinesAsync(ToolPaths.Resolve("nuclei"), nucleiArgs, ct))
                     {
                         if (!TryJson(line, out var el)) continue;
                         var info = el.TryGetProperty("info", out var inf) ? inf : default;
@@ -152,7 +168,7 @@ public sealed class ScanRunner(
                     }
                     await Stage("nuclei", "done", new { count = findings });
                 }
-                catch (Exception ex) { await Stage("nuclei", "failed", new { note = ex.Message }); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { await Stage("nuclei", "failed", new { note = ex.Message }); }
                 finally { Try(() => File.Delete(listFile)); }
             }
             else await Stage("nuclei", "skipped");
@@ -162,10 +178,22 @@ public sealed class ScanRunner(
             await db.SaveChangesAsync();
             await hub.Clients.Group(group).SendAsync("done", new { status = "done", assets = hosts.Count, findings });
         }
+        catch (OperationCanceledException)
+        {
+            scan.Status = ScanStatus.Stopped;
+            scan.Error = "stopped by user";
+            scan.FinishedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync();
+            await hub.Clients.Group(group).SendAsync("done", new { status = "stopped" });
+        }
         catch (Exception ex)
         {
             log.LogError(ex, "scan {ScanId} failed", scanId);
             await Fail(db, hub, scan, group, ex.Message);
+        }
+        finally
+        {
+            control.Done(scanId);
         }
     }
 

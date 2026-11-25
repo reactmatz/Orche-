@@ -10,7 +10,8 @@ public static class ScanEndpoints
 {
     public sealed record CreateTargetRequest(string Name, string? Scope, string? Note);
     public sealed record UpdateTargetRequest(string? Name, string? Scope, string? Note);
-    public sealed record CreateScanRequest(Guid TargetId, string Input, string? Module);
+    public sealed record CreateScanRequest(Guid TargetId, string Input, string? Module, string? Preset);
+    public sealed record PatchFindingRequest(string? State, string? Note, bool? Starred);
 
     public static void MapOrcheEndpoints(this WebApplication app)
     {
@@ -110,8 +111,29 @@ public static class ScanEndpoints
 
         api.MapGet("/targets/{id:guid}/findings", async (Guid id, OrcheDbContext db) =>
             Results.Ok(await db.Findings.Where(f => f.TargetId == id)
-                .Select(f => new { f.Id, f.Host, f.Title, f.Severity, f.TemplateId, f.Cwe, f.Cve, f.MatchedAt, f.CreatedAt })
+                .Select(f => new { f.Id, f.Host, f.Title, f.Severity, f.TemplateId, f.Cwe, f.Cve, f.MatchedAt, f.State, f.Note, f.Starred, f.CreatedAt })
                 .ToListAsync()));
+
+        // Triage a finding: change state, note or star.
+        api.MapMethods("/findings/{id:guid}", new[] { "PATCH" }, async (Guid id, PatchFindingRequest req, OrcheDbContext db) =>
+        {
+            var f = await db.Findings.FindAsync(id);
+            if (f is null) return Results.NotFound();
+            if (req.State is not null) f.State = req.State.Trim();
+            if (req.Note is not null) f.Note = req.Note;
+            if (req.Starred is not null) f.Starred = req.Starred.Value;
+            await db.SaveChangesAsync();
+            return Results.NoContent();
+        });
+
+        api.MapDelete("/findings/{id:guid}", async (Guid id, OrcheDbContext db) =>
+        {
+            var f = await db.Findings.FindAsync(id);
+            if (f is null) return Results.NotFound();
+            db.Findings.Remove(f);
+            await db.SaveChangesAsync();
+            return Results.NoContent();
+        });
 
         // ---- scans ----
         api.MapPost("/scans", async (CreateScanRequest req, OrcheDbContext db, ScanRunner runner) =>
@@ -128,6 +150,7 @@ public static class ScanEndpoints
                 TargetId = target.Id,
                 Input = req.Input.Trim(),
                 Module = string.IsNullOrWhiteSpace(req.Module) ? "pipeline" : req.Module!.Trim(),
+                Preset = string.IsNullOrWhiteSpace(req.Preset) ? "full" : req.Preset!.Trim(),
             };
             db.Scans.Add(scan);
             await db.SaveChangesAsync();
@@ -148,6 +171,19 @@ public static class ScanEndpoints
                 assets = scan.Assets.OrderBy(a => a.Value).Select(a => new { a.Value, a.Type, a.Live, a.Status, a.Title, a.Tech, a.Url, a.Ports, a.DiscoveredAt }),
                 findings,
             });
+        });
+
+        api.MapPost("/scans/{id:guid}/stop", (Guid id, ScanControl control) =>
+            control.Stop(id) ? Results.Ok(new { stopped = true }) : Results.Ok(new { stopped = false }));
+
+        api.MapDelete("/scans/{id:guid}", async (Guid id, OrcheDbContext db, ScanControl control) =>
+        {
+            var scan = await db.Scans.FindAsync(id);
+            if (scan is null) return Results.NotFound();
+            control.Stop(id);
+            db.Scans.Remove(scan);
+            await db.SaveChangesAsync();
+            return Results.NoContent();
         });
     }
 }

@@ -17,6 +17,9 @@ What's reused is lifted idea-for-idea; what's dropped didn't earn its complexity
 - [x] ASP.NET Core API + SignalR live progress + EF Core/SQLite persistence.
 - [x] React UI: target → scan → live subdomains → table.
 
+- [x] **Triage workflow:** findings have state (open/confirmed/reported/duplicate/false-positive), note and star; filter by severity/state; delete; export findings to .md/.csv; Report built from a (starred) finding + its note.
+- [x] **Scan control & profiles:** real Stop (cancels the running tools), delete scan from history, and vuln-hunting profiles (full / critical / CVE / takeover / exposure / misconfig / panels) that tune the nuclei stage.
+
 ## Next
 - [ ] katana crawling stage; nmap as a deeper port/service option.
 - [ ] Run the normalization pipeline (dedupe/enrich) over nuclei findings instead of storing raw.

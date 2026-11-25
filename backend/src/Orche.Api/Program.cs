@@ -24,6 +24,7 @@ builder.Services.AddDbContext<OrcheDbContext>(o => o.UseSqlite(conn));
 var modules = new ModuleRegistry();
 modules.Register(new SubfinderModule());
 builder.Services.AddSingleton(modules);
+builder.Services.AddSingleton<Orche.Api.Scanning.ScanControl>();
 builder.Services.AddSingleton<ScanRunner>();
 
 // In-app tool installer (downloads scanner binaries from GitHub releases).
