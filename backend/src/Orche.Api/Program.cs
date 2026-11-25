@@ -26,6 +26,15 @@ modules.Register(new SubfinderModule());
 builder.Services.AddSingleton(modules);
 builder.Services.AddSingleton<ScanRunner>();
 
+// In-app tool installer (downloads scanner binaries from GitHub releases).
+builder.Services.AddHttpClient("github", c =>
+{
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("Orche");
+    c.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+    c.Timeout = TimeSpan.FromMinutes(5);
+});
+builder.Services.AddSingleton<Orche.Api.Scanning.ToolInstaller>();
+
 builder.Services.AddSignalR();
 
 // Allow the browser dev server and the Tauri webview (http://tauri.localhost on Windows,

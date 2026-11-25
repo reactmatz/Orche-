@@ -3,6 +3,7 @@
 export const API_BASE = import.meta.env.DEV ? "" : "http://127.0.0.1:5174";
 
 export interface ModuleInfo { name: string; description: string; installed: boolean; }
+export interface ToolInfo { name: string; description: string; hint: string | null; installed: boolean; managed: boolean; }
 export interface TargetSummary { id: string; name: string; scope: string; note: string; createdAt: string; scans: number; assets: number; }
 export interface TargetDetail { id: string; name: string; scope: string; note: string; createdAt: string; roots: string[]; }
 export interface ScanSummary { id: string; input: string; module: string; status: string; createdAt: string; finishedAt: string | null; count: number; }
@@ -19,6 +20,10 @@ const post = (path: string, body: unknown) => fetch(`${API_BASE}${path}`, { meth
 
 export const api = {
   modules: () => fetch(`${API_BASE}/api/modules`).then(json<ModuleInfo[]>),
+
+  tools: () => fetch(`${API_BASE}/api/tools`).then(json<ToolInfo[]>),
+  installTool: (name: string) => post(`/api/tools/${name}/install`, {}).then(json<{ name: string; version: string }>),
+  installAll: () => post("/api/tools/install-all", {}).then(json<{ name: string; ok: boolean; version?: string; error?: string }[]>),
 
   targets: () => fetch(`${API_BASE}/api/targets`).then(json<TargetSummary[]>),
   target: (id: string) => fetch(`${API_BASE}/api/targets/${id}`).then(json<TargetDetail>),

@@ -20,6 +20,26 @@ public static class ScanEndpoints
         api.MapGet("/modules", (ModuleRegistry modules) =>
             Results.Ok(modules.All.Select(m => new { m.Name, m.Description, installed = m.CheckInstalled() })));
 
+        // Installable scanner tools and their status.
+        api.MapGet("/tools", (ToolInstaller inst) => Results.Ok(inst.List()));
+
+        api.MapPost("/tools/{name}/install", async (string name, ToolInstaller inst) =>
+        {
+            try { return Results.Ok(new { name, version = await inst.InstallAsync(name) }); }
+            catch (Exception ex) { return Results.BadRequest(new { error = ex.Message }); }
+        });
+
+        api.MapPost("/tools/install-all", async (ToolInstaller inst) =>
+        {
+            var results = new List<object>();
+            foreach (var t in ToolInstaller.Catalog)
+            {
+                try { results.Add(new { name = t.Name, ok = true, version = await inst.InstallAsync(t.Name) }); }
+                catch (Exception ex) { results.Add(new { name = t.Name, ok = false, error = ex.Message }); }
+            }
+            return Results.Ok(results);
+        });
+
         // ---- targets (workspaces) ----
         api.MapGet("/targets", async (OrcheDbContext db) =>
         {

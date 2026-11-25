@@ -12,8 +12,8 @@ public sealed class SubfinderModule : IScanModule
         "Fast passive subdomain discovery. Aggregates OSINT sources to expand the target's " +
         "external attack surface before any active probing begins.";
 
-    public bool CheckInstalled() => ProcessRunner.OnPath("subfinder");
+    public bool CheckInstalled() => ToolPaths.Installed("subfinder");
 
     public IAsyncEnumerable<string> RunAsync(string target, CancellationToken ct = default) =>
-        ProcessRunner.StreamLinesAsync("subfinder", new[] { "-d", target, "-silent" }, ct);
+        ProcessRunner.StreamLinesAsync(ToolPaths.Resolve("subfinder"), new[] { "-d", target, "-silent" }, ct);
 }
