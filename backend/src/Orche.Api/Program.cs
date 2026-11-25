@@ -45,6 +45,21 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
     scope.ServiceProvider.GetRequiredService<OrcheDbContext>().Database.EnsureCreated();
 
+// Return the real error message as JSON so the UI can show it instead of a bare 500.
+app.Use(async (ctx, next) =>
+{
+    try { await next(); }
+    catch (Exception ex)
+    {
+        app.Logger.LogError(ex, "unhandled error on {Path}", ctx.Request.Path);
+        if (!ctx.Response.HasStarted)
+        {
+            ctx.Response.StatusCode = 500;
+            await ctx.Response.WriteAsJsonAsync(new { error = ex.Message });
+        }
+    }
+});
+
 app.UseCors(DevCors);
 app.MapOrcheEndpoints();
 app.MapHub<ScanHub>("/hubs/scan");
