@@ -22,22 +22,35 @@ export function TargetProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  async function refresh() {
-    let list: TargetSummary[] = [];
+  // Returns the list on success, or null when the request failed (e.g. API not up yet).
+  async function load(): Promise<TargetSummary[] | null> {
     try {
-      list = await api.targets();
+      const list = await api.targets();
+      setTargets(list);
       setError(null);
+      setLoading(false);
+      setActiveId((cur) => (cur && list.some((t) => t.id === cur) ? cur : list[0]?.id ?? null));
+      return list;
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      setLoading(false);
+      return null;
     }
-    setTargets(list);
-    setLoading(false);
-    // Keep a valid active selection.
-    setActiveId((cur) => (cur && list.some((t) => t.id === cur) ? cur : list[0]?.id ?? null));
-    return list;
   }
 
-  useEffect(() => { refresh(); }, []);
+  async function refresh() { return (await load()) ?? []; }
+
+  // On startup the webview can load before the API sidecar is listening, so retry
+  // until it answers instead of showing an empty list.
+  useEffect(() => {
+    let alive = true, tries = 0;
+    const attempt = async () => {
+      const r = await load();
+      if (alive && r === null && tries++ < 30) setTimeout(attempt, 1000);
+    };
+    attempt();
+    return () => { alive = false; };
+  }, []);
   useEffect(() => {
     try { if (activeId) localStorage.setItem(KEY, activeId); else localStorage.removeItem(KEY); } catch { /* ignore */ }
   }, [activeId]);
