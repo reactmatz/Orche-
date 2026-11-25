@@ -24,7 +24,7 @@ export function Dashboard() {
   return (
     <>
       <TopBar title="Dashboard" sub={`${active.name} · overview of your attack surface`}>
-        <Link to="/scan" className="btn primary"><IconPlus size={16} /> New scan</Link>
+        <Link to="/scan/new" className="btn primary"><IconPlus size={16} /> New scan</Link>
       </TopBar>
       <div className="body" style={{ display: "flex", flexDirection: "column", gap: 20 }}>
         <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr 1fr 1fr", gap: 16 }}>

@@ -5,6 +5,7 @@ import { Shell } from "./ui/Shell";
 import { TargetProvider } from "./lib/targets";
 import { Dashboard } from "./pages/Dashboard";
 import { Targets } from "./pages/Targets";
+import { ScanHistory } from "./pages/ScanHistory";
 import { NewScan } from "./pages/NewScan";
 import { ScanLive } from "./pages/ScanLive";
 import { Assets } from "./pages/Assets";
@@ -22,7 +23,8 @@ const router = createHashRouter([
     children: [
       { index: true, element: <Dashboard /> },
       { path: "targets", element: <Targets /> },
-      { path: "scan", element: <NewScan /> },
+      { path: "scan", element: <ScanHistory /> },
+      { path: "scan/new", element: <NewScan /> },
       { path: "scan/:id", element: <ScanLive /> },
       { path: "assets", element: <Assets /> },
       { path: "findings", element: <Findings /> },

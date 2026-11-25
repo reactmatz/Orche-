@@ -16,16 +16,17 @@ public sealed class Target
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public List<Scan> Scans { get; set; } = new();
     public List<Asset> Assets { get; set; } = new();
+    public List<Finding> Findings { get; set; } = new();
 }
 
-/// <summary>A single run of a tool against one input host/domain within a Target.</summary>
+/// <summary>One run of the recon pipeline against an input host/domain within a Target.</summary>
 public sealed class Scan
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid TargetId { get; set; }
     /// <summary>The host or domain this scan was run against.</summary>
     public string Input { get; set; } = "";
-    public string Module { get; set; } = "subfinder";
+    public string Module { get; set; } = "pipeline";
     public ScanStatus Status { get; set; } = ScanStatus.Queued;
     public string? Error { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -33,7 +34,7 @@ public sealed class Scan
     public List<Asset> Assets { get; set; } = new();
 }
 
-/// <summary>An asset discovered by a scan — for subfinder, a subdomain.</summary>
+/// <summary>A host discovered by a scan, enriched as the pipeline advances (httpx, naabu).</summary>
 public sealed class Asset
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -41,5 +42,29 @@ public sealed class Asset
     public Guid ScanId { get; set; }
     public string Type { get; set; } = "subdomain";
     public string Value { get; set; } = "";
+    // httpx enrichment
+    public bool Live { get; set; }
+    public int? Status { get; set; }
+    public string? Title { get; set; }
+    public string? Tech { get; set; }
+    public string? Url { get; set; }
+    // naabu enrichment: comma-separated open ports
+    public string? Ports { get; set; }
     public DateTimeOffset DiscoveredAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>A vulnerability finding produced by nuclei.</summary>
+public sealed class Finding
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TargetId { get; set; }
+    public Guid ScanId { get; set; }
+    public string Host { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Severity { get; set; } = "info";
+    public string TemplateId { get; set; } = "";
+    public string? Cwe { get; set; }
+    public string? Cve { get; set; }
+    public string? MatchedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

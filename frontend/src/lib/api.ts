@@ -7,9 +7,10 @@ export interface ToolInfo { name: string; description: string; hint: string | nu
 export interface TargetSummary { id: string; name: string; scope: string; note: string; createdAt: string; scans: number; assets: number; }
 export interface TargetDetail { id: string; name: string; scope: string; note: string; createdAt: string; roots: string[]; }
 export interface ScanSummary { id: string; input: string; module: string; status: string; createdAt: string; finishedAt: string | null; count: number; }
-export interface ScanAsset { value: string; type: string; discoveredAt: string; }
-export interface TargetAsset { value: string; type: string; discoveredAt: string; }
-export interface ScanDetail { id: string; targetId: string; input: string; module: string; status: string; error: string | null; createdAt: string; finishedAt: string | null; assets: ScanAsset[]; }
+export interface ScanAsset { value: string; type: string; live?: boolean; status?: number | null; title?: string | null; tech?: string | null; url?: string | null; ports?: string | null; discoveredAt: string; }
+export type TargetAsset = ScanAsset;
+export interface Finding { id?: string; host: string; title: string; severity: string; templateId: string; cwe?: string | null; cve?: string | null; matchedAt?: string | null; createdAt?: string; }
+export interface ScanDetail { id: string; targetId: string; input: string; module: string; status: string; error: string | null; createdAt: string; finishedAt: string | null; assets: ScanAsset[]; findings: Finding[]; }
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({})))?.error ?? `${res.status} ${res.statusText}`);
@@ -33,6 +34,7 @@ export const api = {
   deleteTarget: (id: string) => fetch(`${API_BASE}/api/targets/${id}`, { method: "DELETE" }).then(empty),
   targetScans: (id: string) => fetch(`${API_BASE}/api/targets/${id}/scans`).then(json<ScanSummary[]>),
   targetAssets: (id: string) => fetch(`${API_BASE}/api/targets/${id}/assets`).then(json<TargetAsset[]>),
+  targetFindings: (id: string) => fetch(`${API_BASE}/api/targets/${id}/findings`).then(json<Finding[]>),
 
   scan: (id: string) => fetch(`${API_BASE}/api/scans/${id}`).then(json<ScanDetail>),
   startScan: (targetId: string, input: string, module = "subfinder") =>

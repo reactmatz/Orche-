@@ -99,10 +99,19 @@ public static class ScanEndpoints
                 .ToListAsync()));
 
         api.MapGet("/targets/{id:guid}/assets", async (Guid id, OrcheDbContext db) =>
-            Results.Ok(await db.Assets.Where(a => a.TargetId == id)
-                .GroupBy(a => a.Value)
-                .Select(g => new { value = g.Key, type = g.Min(a => a.Type), discoveredAt = g.Min(a => a.DiscoveredAt) })
-                .OrderBy(a => a.value).Take(2000).ToListAsync()));
+        {
+            var assets = await db.Assets.Where(a => a.TargetId == id).ToListAsync();
+            var latest = assets.GroupBy(a => a.Value)
+                .Select(g => g.OrderByDescending(a => a.DiscoveredAt).First())
+                .OrderBy(a => a.Value)
+                .Select(a => new { a.Value, a.Type, a.Live, a.Status, a.Title, a.Tech, a.Url, a.Ports, a.DiscoveredAt });
+            return Results.Ok(latest);
+        });
+
+        api.MapGet("/targets/{id:guid}/findings", async (Guid id, OrcheDbContext db) =>
+            Results.Ok(await db.Findings.Where(f => f.TargetId == id)
+                .Select(f => new { f.Id, f.Host, f.Title, f.Severity, f.TemplateId, f.Cwe, f.Cve, f.MatchedAt, f.CreatedAt })
+                .ToListAsync()));
 
         // ---- scans ----
         api.MapPost("/scans", async (CreateScanRequest req, OrcheDbContext db, ScanRunner runner) =>
@@ -118,7 +127,7 @@ public static class ScanEndpoints
             {
                 TargetId = target.Id,
                 Input = req.Input.Trim(),
-                Module = string.IsNullOrWhiteSpace(req.Module) ? "subfinder" : req.Module!.Trim(),
+                Module = string.IsNullOrWhiteSpace(req.Module) ? "pipeline" : req.Module!.Trim(),
             };
             db.Scans.Add(scan);
             await db.SaveChangesAsync();
@@ -129,14 +138,16 @@ public static class ScanEndpoints
         api.MapGet("/scans/{id:guid}", async (Guid id, OrcheDbContext db) =>
         {
             var scan = await db.Scans.Include(s => s.Assets).FirstOrDefaultAsync(s => s.Id == id);
-            return scan is null
-                ? Results.NotFound()
-                : Results.Ok(new
-                {
-                    scan.Id, scan.TargetId, input = scan.Input, scan.Module, status = scan.Status.ToString(), scan.Error,
-                    scan.CreatedAt, scan.FinishedAt,
-                    assets = scan.Assets.OrderBy(a => a.Value).Select(a => new { a.Value, a.Type, a.DiscoveredAt }),
-                });
+            if (scan is null) return Results.NotFound();
+            var findings = await db.Findings.Where(f => f.ScanId == id)
+                .Select(f => new { f.Host, f.Title, f.Severity, f.TemplateId, f.Cwe, f.Cve, f.MatchedAt }).ToListAsync();
+            return Results.Ok(new
+            {
+                scan.Id, scan.TargetId, input = scan.Input, scan.Module, status = scan.Status.ToString(), scan.Error,
+                scan.CreatedAt, scan.FinishedAt,
+                assets = scan.Assets.OrderBy(a => a.Value).Select(a => new { a.Value, a.Type, a.Live, a.Status, a.Title, a.Tech, a.Url, a.Ports, a.DiscoveredAt }),
+                findings,
+            });
         });
     }
 }
